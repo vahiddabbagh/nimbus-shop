@@ -1,0 +1,8 @@
+node_modules
+*.db
+*.db-*
+.cache
+dist
+.env
+server/data/
+server/.cache
