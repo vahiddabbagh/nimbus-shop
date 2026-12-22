@@ -64,6 +64,30 @@ The first start downloads the ~25 MB `all-MiniLM-L6-v2` ONNX model into `server/
 store (`server/data/intent-vectors.json`, ~10 s). Later starts reuse both. If the model cannot be downloaded the
 server falls back to hashed n-gram vectors (weaker on paraphrases).
 
+## Deploy
+
+The `Dockerfile` builds one image for the whole shop: the Express server also serves the built storefront. The
+build downloads the embedding model and embeds the intent examples, so the container is ready about 5 seconds
+after it starts. It uses about 270 MB of memory.
+
+**Try the image locally:**
+
+```bash
+docker build -t nimbus-shop .
+docker run -p 8080:8080 -e PORT=8080 -e JWT_SECRET=change-me -e DB_FILE=/data/shop.db -v nimbus-data:/data nimbus-shop
+# open http://localhost:8080
+```
+
+**Railway:** `railway.json` tells Railway to build the `Dockerfile` and use `/api/health` as the health check.
+
+1. New Project → Deploy from GitHub repo → choose this repository.
+2. Add a **volume** to the service, mounted at `/data`, so accounts, carts and orders survive redeploys.
+3. Add the variables `JWT_SECRET` (a long random string, for example from `openssl rand -hex 32`) and
+   `DB_FILE=/data/shop.db`. The server refuses to start in production without `JWT_SECRET`.
+4. Settings → Networking → Generate Domain for a public URL. Each push to `main` redeploys.
+
+Products are seeded on first start and their specs and details are refreshed from `productInfo.ts` on every start.
+
 ## How the assistant works
 
 Parameters are extracted **first**, then the intent is detected on the message with those values masked out.

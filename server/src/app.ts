@@ -1,11 +1,17 @@
 import cors from 'cors';
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { authOptional, userOf } from './auth.js';
 import { cartIdFor } from './cart.js';
 import { handleMessage } from './chat/router.js';
 import { ChatStateSchema } from './chat/state.js';
 import { api } from './routes/api.js';
+
+/** The built storefront. Present after `npm run build -w client`, and in the Docker image. */
+const CLIENT_DIST = process.env.CLIENT_DIST ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'client', 'dist');
 
 export function createApp() {
   const app = express();
@@ -35,6 +41,15 @@ export function createApp() {
   app.use('/api', api);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
+  // In production the built storefront is served from here, so the whole shop is one service.
+  // Any other GET for a page (no file extension) falls back to index.html, so client-side routes like
+  // /products/12 work on reload; a missing file such as /favicon.ico still gets a 404.
+  if (fs.existsSync(path.join(CLIENT_DIST, 'index.html'))) {
+    app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }));
+    app.use(express.static(CLIENT_DIST, { index: false }));
+    app.get(/^[^.]*$/, (_req, res) => res.sendFile(path.join(CLIENT_DIST, 'index.html')));
+  }
   app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error(err);
     res.status(500).json({ error: 'Something went wrong' });
