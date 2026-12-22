@@ -1,7 +1,54 @@
-# AI-feel e-commerce (no LLM)
+# Nimbus Shop: e-commerce with a shopping assistant that runs without an LLM
 
-Express + TypeScript API (SQLite), React + TypeScript storefront, and a chat assistant that turns free text into
-store actions using **local embeddings + nearest-neighbour intent matching**. There is no LLM and no external API.
+Nimbus Shop is a demo online store with a built-in shopping assistant. You can type requests like *"red running
+shoes under $80"*, *"add the second one to my cart"* or *"does it have a warranty?"*, and the assistant opens the
+right page, filters the products, updates the cart or answers from the product's details.
+
+**Why:** the aim is to give shoppers an AI-like chat experience **without relying on an LLM**. LLMs are expensive to
+run (API fees per message, or GPU servers to host your own) and slow (often seconds per reply). This assistant runs
+on an ordinary CPU, replies in tens of milliseconds, costs nothing per message and keeps every message on your own server.
+
+**How:** a small local embedding model (MiniLM, about 23 MB) and nearest-neighbour search over about 2,200
+example messages detect what the shopper wants. Rules pull out values such as prices, colours, brands and
+quantities. Short-term chat memory handles follow-ups like *"cheaper ones?"*. There is no LLM, no external API and
+no GPU, and every reply comes from your own catalog and store data, so it can't make things up.
+
+Built with Express + TypeScript and SQLite on the server, and React + TypeScript in the browser.
+
+## What the assistant can do
+
+- **Find products:** by category, product type, brand, colour, price range (*"under $50"*, *"between 100 and 200"*),
+  minimum rating, on sale, and sort order (*"cheapest first"*, *"best rated"*). Typos and synonyms are handled
+  (*"bleu snekers"*, *"sneakers"* → shoes).
+- **Refine a search across messages:** *"cheaper ones?"*, *"what about in black?"*, *"only Summit"*, *"what else?"*,
+  *"start over"*.
+- **Refer to what it just showed:** *"the second one"*, *"the red one"*, *"show me similar to it"*.
+- **Manage the cart:** add or remove items with quantities (*"add 2 of those mugs"*), show or empty the cart, go to checkout.
+- **Answer product questions** from the product's specs and details (*"is it waterproof?"*, *"does it come with a
+  charger?"*). For warranty it falls back to store policy, and it says so when the answer isn't in the data.
+- **Orders and store help:** track an order (it asks for the order number if missing), list your orders, shipping,
+  returns and payment information, contacting support.
+- **Navigate:** open the right page for each request (product list with filters, product page, cart, orders,
+  sign-in), and run cart actions straight away.
+- **Show its work:** each reply lists what it understood and the API request it mapped the message to.
+
+## Limitations
+
+- **It only understands what it was taught.** It knows a fixed set of about 27 intents, learned from example
+  messages. A request outside them, or worded very differently, gets *"I didn't understand"* rather than a guess.
+  Adding a new kind of request means writing new example messages and code.
+- **It can't write or reason freely.** Replies are fixed sentences filled in with data. No small talk beyond
+  greetings, no advice, no summarising, and no comparisons such as *"which of these has the longest battery?"*.
+- **One request per message.** *"Add the shoes and show my cart"* is treated as a single request.
+- **Yes/no answers are quotes.** For *"is it waterproof?"* it quotes the matching sentence instead of saying yes or
+  no, because embeddings can't reliably tell *"waterproof"* from *"not waterproof"*.
+- **Answers are only as good as the data.** Product questions need specs and details written for each product. If a
+  fact isn't there, the assistant says it isn't mentioned.
+- **English only**, and synonyms or slang outside the vocabulary lists may be missed.
+- **Memory lasts for the current browser tab only.** It doesn't remember past visits.
+- **Tuned on made-up examples.** The similarity thresholds were tuned on test phrases written during development.
+  Real shopper messages would show where the assistant is too strict or too loose.
+- **First start downloads the model** (about 22 MB), and the server takes a few seconds to load it on each start.
 
 ## Run
 
@@ -43,7 +90,7 @@ All vectors come from the same local MiniLM model.
   embeddings barely register negation. Constraints prune impossible roles (a rating is ≤ 5, `$` means price).
 - **Intent (`intents.ts`, `generate.ts`, `intentIndex.ts`).** Templates are written with placeholders (`<product>`,
   `<products>`, `<color>`, `<brand>`, `<price>`, `<rating>`, `<qty>`, `<order>`), so the index learns sentence shape,
-  not catalog values. About 1,300 utterances; below 0.6 similarity the bot says it did not understand.
+  not catalog values. About 2,200 utterances; below 0.6 similarity the bot says it did not understand.
 - **Routing (`router.ts`).** Intent + parameters → API request + page. Product references ("add the yoga mat") are
   resolved against the product vectors. Mutating requests run in the browser with the shopper's session; reads are
   run by the destination page. The reply lists what was understood (`max $200`, `category: electronics`).
